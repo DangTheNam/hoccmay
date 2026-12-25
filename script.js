@@ -1,211 +1,155 @@
+const AQI_THRESHOLD = 100;
+const PROB_THRESHOLD = 0.5;
 const scenarios = [
-  { name: "Sach", status: "TOT", tot: 100, bad: 0, values: [["PM10","21.6 ug/m3"],["PM2.5","21.5 ug/m3"],["CO","835 ug/m3"],["NO2","15.4 ug/m3"],["SO2","23.1 ug/m3"],["Ozone","36 ug/m3"],["AQI","74"],["Gio","8h"]] },
-  { name: "Can nguong", status: "TOT", tot: 91.3, bad: 8.7, values: [["PM10","37.1 ug/m3"],["PM2.5","36.1 ug/m3"],["CO","964 ug/m3"],["NO2","19.6 ug/m3"],["SO2","22.4 ug/m3"],["Ozone","84 ug/m3"],["AQI","102"],["Gio","13h"]] },
-  { name: "O nhiem", status: "XAU", tot: 0, bad: 100, values: [["PM10","128.1 ug/m3"],["PM2.5","128.1 ug/m3"],["CO","1259 ug/m3"],["NO2","86.8 ug/m3"],["SO2","53.2 ug/m3"],["Ozone","30 ug/m3"],["AQI","204"],["Gio","21h"]] }
+  { tot:100,bad:0,values:[["PM10","21.6 µg/m³"],["PM2.5","21.5 µg/m³"],["CO","835 µg/m³"],["NO2","15.4 µg/m³"],["SO2","23.1 µg/m³"],["Ozone","36 µg/m³"],["AQI","74"],["Giờ","8h"]] },
+  { tot:91.3,bad:8.7,values:[["PM10","37.1 µg/m³"],["PM2.5","36.1 µg/m³"],["CO","964 µg/m³"],["NO2","19.6 µg/m³"],["SO2","22.4 µg/m³"],["Ozone","84 µg/m³"],["AQI","102"],["Giờ","13h"]] },
+  { tot:0,bad:100,values:[["PM10","128.1 µg/m³"],["PM2.5","128.1 µg/m³"],["CO","1259 µg/m³"],["NO2","86.8 µg/m³"],["SO2","53.2 µg/m³"],["Ozone","30 µg/m³"],["AQI","204"],["Giờ","21h"]] }
 ];
 
-function setView(view) {
-  document.querySelectorAll(".view").forEach(el => el.classList.remove("active"));
-  document.getElementById(view).classList.add("active");
-  document.querySelectorAll(".nav-item").forEach(el => el.classList.toggle("active", el.dataset.view === view));
-  const titles = { overview:"Tong quan AQI", forecast:"Du bao AQI", analysis:"Phan tich mo hinh", history:"Lich su du lieu" };
-  document.getElementById("pageTitle").textContent = titles[view];
-  if (view === "overview") requestAnimationFrame(drawTrendChart);
+const toTimestamp = time => new Date(String(time).replace(" ","T")).getTime();
+const getTimeValue = row => row.Thoi_diem || row.time || row["Thoi diem"] || "";
+const toFiniteNumber = value => value === null || value === undefined || String(value).trim()==="" ? NaN : Number(value);
+const getAqiValue = row => toFiniteNumber(row.AQI_Thuc_Te ?? row.computed_us_aqi ?? row.AQI);
+const chartDataFromRows = rows => [...rows]
+  .filter(row => Number.isFinite(toTimestamp(getTimeValue(row))) && Number.isFinite(getAqiValue(row)))
+  .sort((a,b) => toTimestamp(getTimeValue(a))-toTimestamp(getTimeValue(b)))
+  .map(item => {
+    const date=new Date(toTimestamp(getTimeValue(item))),dd=String(date.getDate()).padStart(2,"0"),mm=String(date.getMonth()+1).padStart(2,"0"),hh=String(date.getHours()).padStart(2,"0");
+    return {...item,timestamp:date.getTime(),aqi:getAqiValue(item),labelDate:`${dd}/${mm}`,labelFull:`${dd}/${mm} ${hh}:00`};
+  });
+function getAirQualityLabel(aqi){return Number(aqi)<=AQI_THRESHOLD?"Tot":"Xau";}
+function getPredictedLabel(probBad){return Number(probBad)>=PROB_THRESHOLD?1:0;}
+function formatPredictionInfo(actualLabel,predLabel,probBad){
+  const boundedProbBad=Math.min(1,Math.max(0,Number(probBad))),probGood=1-boundedProbBad,confidence=predLabel===1?boundedProbBad:probGood;
+  let errorType="Dự đoán đúng";
+  if(actualLabel===0&&predLabel===1)errorType="Cảnh báo giả";
+  if(actualLabel===1&&predLabel===0)errorType="Bỏ sót cảnh báo";
+  return {actualText:actualLabel===1?"Xấu":"Tốt",predText:predLabel===1?"Xấu":"Tốt",errorType,confidenceText:`${(confidence*100).toFixed(1)}%`,probBadText:`${(boundedProbBad*100).toFixed(1)}%`,probGoodText:`${(probGood*100).toFixed(1)}%`};
+}
+function getPredictionInfo(row){
+  const aqi=getAqiValue(row),actual=Number.isFinite(aqi)?getAirQualityLabel(aqi):row.Thuc_Te;
+  const probabilityPct=toFiniteNumber(row.Xac_Suat_Xau_Pct);
+  const probBad=Number.isFinite(probabilityPct)?probabilityPct/100:(row.Du_Bao==="Xau"?1:0);
+  const pred=Number.isFinite(probabilityPct)?getPredictedLabel(probBad):(row.Du_Bao==="Xau"?1:0);
+  return formatPredictionInfo(actual==="Xau"?1:0,pred,probBad);
 }
 
-document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", () => setView(btn.dataset.view)));
-document.querySelectorAll("[data-view-target]").forEach(btn => btn.addEventListener("click", () => setView(btn.dataset.viewTarget)));
+function setView(view){
+  document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id===view));
+  document.querySelectorAll(".nav-item").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
+  document.getElementById("pageTitle").textContent={overview:"Tổng quan AQI",forecast:"Dự báo AQI",analysis:"Phân tích mô hình",history:"Lịch sử dữ liệu"}[view];
+  if(view==="overview")requestAnimationFrame(drawTrendChart);
+  if(view==="history"&&window.testRows)renderHistory(window.testRows);
+}
+document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+document.querySelectorAll("[data-view-target]").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.viewTarget)));
 
-function drawTrendChart() {
-  const canvas = document.getElementById("trendChart");
-  if (!canvas || !canvas.offsetWidth) return;
-  const dpr = window.devicePixelRatio || 1;
-  const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.round(rect.width * dpr);
-  canvas.height = Math.round(rect.height * dpr);
-  const ctx = canvas.getContext("2d"); ctx.scale(dpr,dpr);
-  const w = rect.width, h = rect.height, pad = { l:42, r:18, t:18, b:38 };
-  const actual = [152,156,154,150,138,127,120,136,131,105,84,81,74,77,79,83,84,87,129,171,185,185,182,183,184,184,189,195,192,181,161,154,190,182,165,127,110,108,109,113,113,120,131,151,155,153,153,155,158,159,159,158,157,157,158,158,164,163,161,154,142,125,122,114,105,96,93,93,109,96,91,91,93,94,95,97,98,99,99,99,107,97,86,84,77,75,76,76,75,75,80,108,97,94,99,112,128,148,155,154,144,119,80,62,55,53,54,53,54,56,59,61,63,65,87,86,85,84,87,88];
-  const predicted = actual.map((v,i) => i === 10 ? 100 : i === 18 ? 74 : i === 57 ? 90 : i === 60 ? 103 : i === 91 ? 94 : i === 115 ? 96 : v + (i%7===0 ? 7 : i%11===0 ? -6 : 0));
-  const max = 220, min = 40;
-  ctx.clearRect(0,0,w,h); ctx.font = "10px Segoe UI"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-  for(let v=40; v<=200; v+=40) { const y = pad.t+(max-v)/(max-min)*(h-pad.t-pad.b); ctx.strokeStyle="#edf1f2"; ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke(); ctx.fillStyle="#9aa5af"; ctx.fillText(v,pad.l-8,y); }
-  ctx.textAlign="center"; ctx.textBaseline="top";
-  for(let i=0;i<actual.length;i+=24) { const x=pad.l+i/(actual.length-1)*(w-pad.l-pad.b); ctx.fillStyle="#9aa5af"; ctx.fillText(i===0?"25/01":i===48?"27/01":i===72?"29/01":i===96?"30/01":"31/01",x,h-pad.b+14); }
-  function line(values,color,width,dash) {
-    ctx.strokeStyle=color; ctx.lineWidth=width; ctx.setLineDash(dash||[]);
-    ctx.beginPath(); values.forEach((v,i)=>{const x=pad.l+i/(values.length-1)*(w-pad.l-pad.r);const y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();ctx.setLineDash([]);
+function drawTrendChart(){
+  const canvas=document.getElementById("trendChart");if(!canvas||!canvas.offsetWidth)return;
+  const data=chartDataFromRows(window.testRows||[]);if(!data.length)return;
+  document.getElementById("chartDateRange").textContent=`${data[0].labelDate} - ${data[data.length-1].labelDate}`;
+  const dpr=window.devicePixelRatio||1,rect=canvas.getBoundingClientRect();
+  canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
+  const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
+  const w=rect.width,h=rect.height,pad={l:42,r:38,t:18,b:38},values=data.map(p=>p.aqi),probabilities=data.map(p=>toFiniteNumber(p.Xac_Suat_Xau_Pct)),hasProbabilities=probabilities.some(Number.isFinite),max=Math.max(220,Math.ceil(Math.max(...values)/20)*20),min=40;
+  ctx.clearRect(0,0,w,h);ctx.font="10px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";
+  for(let v=40;v<=200;v+=40){const y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#edf1f2";ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.fillStyle="#9aa5af";ctx.fillText(v,pad.l-8,y);}
+  if(hasProbabilities){ctx.textAlign="left";for(let v=0;v<=100;v+=20){const y=pad.t+(100-v)/100*(h-pad.t-pad.b);ctx.fillStyle="#9aa5af";ctx.fillText(`${v}%`, w-pad.r+7,y);}}
+  ctx.textAlign="center";ctx.textBaseline="top";
+  const labelIndexes=Array.from(new Set(Array.from({length:7},(_,i)=>Math.round(i*(data.length-1)/6))));
+  labelIndexes.forEach(i=>{const x=pad.l+i/(data.length-1||1)*(w-pad.l-pad.r);ctx.fillStyle="#9aa5af";ctx.fillText(data[i].labelDate,x,h-pad.b+14);});
+  ctx.strokeStyle="#8fa2c1";ctx.lineWidth=2;ctx.beginPath();
+  values.forEach((v,i)=>{const x=pad.l+i/(values.length-1||1)*(w-pad.l-pad.r),y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
+  const y=pad.t+(max-AQI_THRESHOLD)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#ee9a74";ctx.lineWidth=1.5;ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.setLineDash([]);
+  if(hasProbabilities){
+    ctx.strokeStyle="#ee9a74";ctx.lineWidth=2;ctx.beginPath();let drawing=false;
+    probabilities.forEach((v,i)=>{
+      if(!Number.isFinite(v)){drawing=false;return;}
+      const x=pad.l+i/(probabilities.length-1||1)*(w-pad.l-pad.r),y=pad.t+(100-v)/100*(h-pad.t-pad.b);
+      if(drawing)ctx.lineTo(x,y);else{ctx.moveTo(x,y);drawing=true;}
+    });ctx.stroke();
+    const probabilityThresholdY=pad.t+(1-PROB_THRESHOLD)*(h-pad.t-pad.b);
+    ctx.strokeStyle="#9b8db7";ctx.lineWidth=1.25;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(pad.l,probabilityThresholdY);ctx.lineTo(w-pad.r,probabilityThresholdY);ctx.stroke();ctx.setLineDash([]);
   }
-  line(actual,"#8fa2c1",2);
-  line(predicted,"#ee9a74",2,[5,5]);
-  ctx.setLineDash([]);
-  predicted.forEach((v,i)=>{if(i%12===0){const x=pad.l+i/(predicted.length-1)*(w-pad.l-pad.r),y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);ctx.fillStyle="#ee9a74";ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill();}});
 }
 
-function renderScenario(index) {
-  const s=scenarios[index];
+function renderScenario(index){
+  const s=scenarios[index],status=Number(s.bad)/100>=PROB_THRESHOLD?"XAU":"TOT";
   document.querySelectorAll(".scenario-tab").forEach((b,i)=>b.classList.toggle("active",i===index));
-  document.getElementById("scenarioStatus").textContent=s.status;
-  document.getElementById("scenarioStatus").style.color=s.status==="TOT"?"#087c78":"#a64d47";
-  document.getElementById("scenarioTot").textContent=s.tot+"%";
-  document.getElementById("scenarioBad").textContent=s.bad+"%";
+  const el=document.getElementById("scenarioStatus");el.textContent=status==="TOT"?"TỐT":"XẤU";el.style.color=status==="TOT"?"#087c78":"#a64d47";
+  document.getElementById("scenarioTot").textContent=`${s.tot}%`;document.getElementById("scenarioBad").textContent=`${s.bad}%`;
   document.getElementById("scenarioValues").innerHTML=s.values.map(v=>`<div><small>${v[0]}</small><strong>${v[1]}</strong></div>`).join("");
 }
 document.querySelectorAll(".scenario-tab").forEach(b=>b.addEventListener("click",()=>renderScenario(Number(b.dataset.scenario))));
 
-fetch("assets/test_results.json").then(r=>r.json()).then(rows=>{
-  window.testRows=rows;
-  renderWarnings(rows);
-  renderHistory(rows);
-}).catch(()=>{
-  renderWarnings([]); renderHistory([]);
-});
-
-function renderWarnings(rows) {
-  const errors=rows.filter(r=>r.Dung_Sai==="Sai").slice(0,3);
-  const fallback=[
-    {Thoi_diem:"2026-01-30 19:00",AQI_Thuc_Te:97,Loai_Loi:"Canh bao gia (FP)",Xac_Suat_Tot_Pct:0.7},
-    {Thoi_diem:"2026-01-29 19:00",AQI_Thuc_Te:96,Loai_Loi:"Canh bao gia (FP)",Xac_Suat_Tot_Pct:2},
-    {Thoi_diem:"2026-01-28 11:00",AQI_Thuc_Te:103,Loai_Loi:"Bo sot canh bao (FN)",Xac_Suat_Tot_Pct:96.7}
+function renderWarnings(rows){
+  let errors=[...rows].filter(r=>{const info=getPredictionInfo(r);return info.actualText!==info.predText;}).sort((a,b)=>toTimestamp(getTimeValue(b))-toTimestamp(getTimeValue(a))).slice(0,3);
+  if(!errors.length)errors=[
+    {Thoi_diem:"2026-01-30 19:00",AQI_Thuc_Te:97,Du_Bao:"Xau",Xac_Suat_Xau_Pct:99.3},
+    {Thoi_diem:"2026-01-29 19:00",AQI_Thuc_Te:96,Du_Bao:"Xau",Xac_Suat_Xau_Pct:98},
+    {Thoi_diem:"2026-01-28 11:00",AQI_Thuc_Te:103,Du_Bao:"Tot",Xac_Suat_Xau_Pct:3.3}
   ];
-  const list=errors.length?errors:fallback;
-  document.getElementById("warningList").innerHTML=list.map(r=>{
-    const miss=r.Loai_Loi.includes("Bo sot");
-    return `<div class="warning-item ${miss?"miss-item":"bad-item"}"><small>${String(r.Thoi_diem).replace("  "," ")}</small><strong>AQI ${r.AQI_Thuc_Te}</strong><span>${miss?"Bo sot canh bao":"Canh bao gia"} · ${r.Xac_Suat_Tot_Pct}%</span></div>`;
-  }).join("");
+  document.getElementById("warningList").innerHTML=errors.map(r=>{const info=getPredictionInfo(r),miss=info.errorType==="Bỏ sót cảnh báo";return `<div class="warning-item ${miss?"miss-item":"bad-item"}"><small>${String(getTimeValue(r)).replace("T"," ")}</small><strong>AQI ${r.AQI_Thuc_Te}</strong><span>${info.errorType} · ${info.confidenceText}</span></div>`;}).join("");
 }
-function renderHistory(rows,filter="Tat ca") {
-  const filtered=filter==="Tat ca"?rows:rows.filter(r=>r.Dung_Sai===filter);
-  document.getElementById("historyBody").innerHTML=filtered.map(r=>{
-    const actualClass=r.Thuc_Te==="Tot"?"tot":"xau";
-    const predClass=r.Du_Bao==="Tot"?"tot":"xau";
-    const ok=r.Dung_Sai==="Dung";
-    return `<tr><td>${String(r.Thoi_diem).replace("T"," ")}</td><td><b>${r.AQI_Thuc_Te}</b></td><td><span class="tag ${actualClass}">${r.Thuc_Te}</span></td><td><span class="tag ${predClass}">${r.Du_Bao}</span></td><td><span class="tag ${ok?"ok":"err"}">${r.Dung_Sai}</span></td><td><b>${r.Do_Tu_Tin_Pct}%</b></td></tr>`;
-  }).join("");
-}
-document.querySelectorAll(".filter").forEach(btn=>btn.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(b=>b.classList.remove("active"));btn.classList.add("active");renderHistory(window.testRows||[],btn.dataset.filter);}));
-
-window.addEventListener("resize",()=>{if(document.getElementById("overview").classList.contains("active"))drawTrendChart();});
-renderScenario(0);
-requestAnimationFrame(drawTrendChart);
-
-const uploadModal = document.getElementById("uploadModal");
-const fileInput = document.getElementById("fileInput");
-const dropzone = document.getElementById("dropzone");
-const uploadProgress = document.getElementById("uploadProgress");
-const uploadPreview = document.getElementById("uploadPreview");
-const applyUpload = document.getElementById("applyUpload");
-let uploadedRows = null;
-let uploadedName = "";
-
-function openUpload() {
-  uploadModal.classList.add("open");
-  uploadModal.setAttribute("aria-hidden", "false");
-}
-function closeUpload() {
-  uploadModal.classList.remove("open");
-  uploadModal.setAttribute("aria-hidden", "true");
-}
-document.getElementById("openUpload").addEventListener("click", openUpload);
-document.querySelectorAll("[data-close-upload]").forEach(el => el.addEventListener("click", closeUpload));
-
-["dragenter","dragover"].forEach(name => dropzone.addEventListener(name, e => {
-  e.preventDefault();
-  dropzone.classList.add("dragover");
-}));
-["dragleave","drop"].forEach(name => dropzone.addEventListener(name, e => {
-  e.preventDefault();
-  dropzone.classList.remove("dragover");
-}));
-dropzone.addEventListener("drop", e => {
-  if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
-});
-fileInput.addEventListener("change", e => {
-  if (e.target.files.length) handleFile(e.target.files[0]);
-});
-
-async function handleFile(file) {
-  const ext = file.name.split(".").pop().toLowerCase();
-  if (!["xlsx","xls","csv"].includes(ext)) {
-    document.getElementById("dropTitle").textContent = "Dinh dang tep khong duoc ho tro";
-    document.getElementById("dropHint").textContent = "Hay chon tep .xlsx, .xls hoac .csv";
-    return;
-  }
-  if (file.size > 20 * 1024 * 1024) {
-    document.getElementById("dropTitle").textContent = "Tep vuot qua 20 MB";
-    return;
-  }
-  uploadedName = file.name;
-  document.getElementById("fileName").textContent = file.name;
-  document.getElementById("fileSize").textContent = file.size < 1024 * 1024 ? `${Math.ceil(file.size / 1024)} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`;
-  uploadProgress.hidden = false;
-  uploadPreview.hidden = true;
-  applyUpload.disabled = true;
-  document.getElementById("progressBar").style.width = "18%";
-
-  try {
-    let rows = [];
-    if (ext === "csv") {
-      const text = await file.text();
-      rows = parseCSV(text);
-    } else {
-      if (typeof XLSX === "undefined") throw new Error("Thu vien Excel chua san sang.");
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer, { type:"array" });
-      const preferred = workbook.SheetNames.find(n => ["Chi_Tiet_Test","Du_Doan_Moi","Thong_Ke_EDA"].includes(n)) || workbook.SheetNames[0];
-      rows = XLSX.utils.sheet_to_json(workbook.Sheets[preferred], { defval:"" });
-      if (preferred === "Chi_Tiet_Test") rows = rows.filter(r => r.Thoi_diem);
-    }
-    document.getElementById("progressBar").style.width = "100%";
-    uploadedRows = rows;
-    renderUploadPreview(rows);
-    applyUpload.disabled = rows.length === 0;
-  } catch (error) {
-    document.getElementById("dropTitle").textContent = "Khong the doc tep";
-    document.getElementById("dropHint").textContent = error.message || "Hay thu tep khac.";
-  }
-}
-
-function parseCSV(text) {
-  const lines = text.split(/\r?\n/).filter(line => line.trim());
-  if (!lines.length) return [];
-  const delimiter = lines[0].includes(";") ? ";" : ",";
-  const headers = lines[0].split(delimiter).map(h => h.trim().replace(/^"|"$/g,""));
-  return lines.slice(1).map(line => {
-    const values = line.split(delimiter).map(v => v.trim().replace(/^"|"$/g,""));
-    return Object.fromEntries(headers.map((h,i) => [h, values[i] ?? ""]));
+function renderHistory(rows,filter="Tat ca"){
+  const enriched=[...rows].sort((a,b)=>toTimestamp(getTimeValue(a))-toTimestamp(getTimeValue(b))).map(r=>{
+    const info=getPredictionInfo(r);
+    return {...r,Thuc_Te:info.actualText,Du_Bao:info.predText,Dung_Sai:info.actualText===info.predText?"Dung":"Sai",Do_Tu_Tin_Pct:info.confidenceText};
   });
+  const shown=filter==="Tat ca"?enriched:enriched.filter(r=>r.Dung_Sai===filter);
+  document.getElementById("historyBody").innerHTML=shown.map(r=>`<tr><td>${String(getTimeValue(r)).replace("T"," ")}</td><td><b>${r.AQI_Thuc_Te??r.computed_us_aqi??"-"}</b></td><td><span class="tag ${r.Thuc_Te==="Tốt"?"tot":"xau"}">${r.Thuc_Te}</span></td><td><span class="tag ${r.Du_Bao==="Tốt"?"tot":"xau"}">${r.Du_Bao}</span></td><td><span class="tag ${r.Dung_Sai==="Dung"?"ok":"err"}">${r.Dung_Sai==="Dung"?"Đúng":"Sai"}</span></td><td><b>${r.Do_Tu_Tin_Pct}</b></td></tr>`).join("");
 }
+document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));renderHistory(window.testRows||[],b.dataset.filter);}));
 
-function renderUploadPreview(rows) {
-  if (!rows.length) return;
-  const headers = Object.keys(rows[0]).filter(h => h && h !== "index").slice(0,7);
-  document.getElementById("previewCount").textContent = `${rows.length} dong`;
-  document.getElementById("previewHead").innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join("")}</tr>`;
-  document.getElementById("previewBody").innerHTML = rows.slice(0,8).map(row =>
-    `<tr>${headers.map(h => `<td>${row[h] ?? ""}</td>`).join("")}</tr>`
-  ).join("");
-  uploadPreview.hidden = false;
+fetch("assets/test_results.json").then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json();}).then(rows=>{
+  window.testRows=chartDataFromRows(rows);renderWarnings(rows);renderHistory(window.testRows);requestAnimationFrame(drawTrendChart);
+}).catch(error=>{console.error("Khong tai duoc du lieu ket qua AQI:",error);renderWarnings([]);});
+
+const latestAqi=Number(document.querySelector(".gauge-value strong").textContent),badge=document.getElementById("currentAqiBadge");
+badge.textContent=getAirQualityLabel(latestAqi)==="Tot"?"Tốt":"Xấu";badge.classList.add(getAirQualityLabel(latestAqi)==="Tot"?"good":"bad");
+window.addEventListener("resize",()=>{if(document.getElementById("overview").classList.contains("active"))drawTrendChart();});
+renderScenario(0);requestAnimationFrame(drawTrendChart);
+
+const uploadModal=document.getElementById("uploadModal"),fileInput=document.getElementById("fileInput"),dropzone=document.getElementById("dropzone"),applyUpload=document.getElementById("applyUpload");
+let uploadedRows=null;
+function closeUpload(){uploadModal.classList.remove("open");uploadModal.setAttribute("aria-hidden","true");}
+document.getElementById("openUpload").addEventListener("click",()=>{uploadModal.classList.add("open");uploadModal.setAttribute("aria-hidden","false");});
+document.querySelectorAll("[data-close-upload]").forEach(b=>b.addEventListener("click",closeUpload));
+["dragenter","dragover"].forEach(name=>dropzone.addEventListener(name,e=>{e.preventDefault();dropzone.classList.add("dragover");}));
+["dragleave","drop"].forEach(name=>dropzone.addEventListener(name,e=>{e.preventDefault();dropzone.classList.remove("dragover");}));
+dropzone.addEventListener("drop",e=>{if(e.dataTransfer.files.length)handleFile(e.dataTransfer.files[0]);});
+fileInput.addEventListener("change",e=>{if(e.target.files.length)handleFile(e.target.files[0]);});
+async function handleFile(file){
+  const ext=file.name.split(".").pop().toLowerCase();
+  if(!["xlsx","xls","csv"].includes(ext)||file.size>20*1024*1024){document.getElementById("dropTitle").textContent=file.size>20*1024*1024?"Tệp vượt quá 20 MB":"Định dạng tệp không được hỗ trợ";return;}
+  document.getElementById("fileName").textContent=file.name;document.getElementById("fileSize").textContent=`${Math.ceil(file.size/1024)} KB`;
+  document.getElementById("uploadProgress").hidden=false;document.getElementById("uploadPreview").hidden=true;document.getElementById("progressBar").style.width="25%";applyUpload.disabled=true;
+  try{
+    let rows;
+    if(ext==="csv")rows=parseCSV(await file.text());
+    else{if(typeof XLSX==="undefined")throw new Error("Thư viện Excel chưa sẵn sàng.");const wb=XLSX.read(await file.arrayBuffer(),{type:"array"}),sheet=["Chi_Tiet_Test","Mau_Du_Bao_Sai","Du_Doan_Moi"].find(n=>wb.SheetNames.includes(n))||wb.SheetNames[0];rows=XLSX.utils.sheet_to_json(wb.Sheets[sheet],{defval:""});}
+    uploadedRows=rows.filter(r=>getTimeValue(r));document.getElementById("progressBar").style.width="100%";renderUploadPreview(uploadedRows);applyUpload.disabled=!uploadedRows.length;
+  }catch(error){console.error("Không đọc được tệp AQI:",error);document.getElementById("dropTitle").textContent="Không thể đọc tệp";document.getElementById("dropHint").textContent=error.message;}
 }
-
-applyUpload.addEventListener("click", () => {
-  if (!uploadedRows) return;
-  const hasTestShape = uploadedRows.some(r => r.Thoi_diem && r.Dung_Sai);
-  if (hasTestShape) {
-    window.testRows = uploadedRows;
-    renderHistory(uploadedRows);
-  } else {
-    const tableRows = uploadedRows.slice(0,20).map(r => ({
-      Thoi_diem:r.Thoi_diem || r.time || r["Thoi diem"] || "-",
-      AQI_Thuc_Te:r.AQI_Thuc_Te || r.computed_us_aqi || r.AQI || "-",
-      Thuc_Te:r.Thuc_Te || "-",
-      Du_Bao:r.Du_Bao || "-",
-      Dung_Sai:r.Dung_Sai || "-",
-      Do_Tu_Tin_Pct:r.Do_Tu_Tin_Pct || "-"
-    }));
-    window.testRows = tableRows;
-    renderHistory(tableRows);
-  }
-  setView("history");
-  closeUpload();
+function parseCSV(text){
+  const lines=text.split(/\r?\n/).filter(x=>x.trim());if(!lines.length)return[];
+  const sep=lines[0].includes(";")?";":",",headers=lines[0].split(sep).map(x=>x.trim().replace(/^"|"$/g,""));
+  return lines.slice(1).map(line=>{const values=line.split(sep).map(x=>x.trim().replace(/^"|"$/g,""));return Object.fromEntries(headers.map((h,i)=>[h,values[i]??""]));});
+}
+function renderUploadPreview(rows){
+  if(!rows.length)return;const headers=Object.keys(rows[0]).filter(h=>h&&h!=="index").slice(0,7);
+  const localizedHeaders={Thoi_diem:"Thời điểm",AQI_Thuc_Te:"AQI thực tế",Thuc_Te:"Nhãn thực tế",Du_Bao:"Nhãn dự báo",Dung_Sai:"Kết quả",Xac_Suat_Tot_Pct:"Xác suất Tốt (%)",Xac_Suat_Xau_Pct:"Xác suất Xấu (%)",Do_Tu_Tin_Pct:"Độ tin cậy (%)"};
+  const localizedValue=(key,value)=>{
+    if((key==="Thuc_Te"||key==="Du_Bao"||key==="Du_bao_Nhan")&&value==="Tot")return "Tốt";
+    if((key==="Thuc_Te"||key==="Du_Bao"||key==="Du_bao_Nhan")&&value==="Xau")return "Xấu";
+    if(key==="Dung_Sai"&&value==="Dung")return "Đúng";
+    return value;
+  };
+  document.getElementById("previewCount").textContent=`${rows.length} dòng`;
+  document.getElementById("previewHead").innerHTML=`<tr>${headers.map(h=>`<th>${localizedHeaders[h]||h}</th>`).join("")}</tr>`;
+  document.getElementById("previewBody").innerHTML=rows.slice(0,8).map(r=>`<tr>${headers.map(h=>`<td>${localizedValue(h,r[h]??"")}</td>`).join("")}</tr>`).join("");
+  document.getElementById("uploadPreview").hidden=false;
+}
+applyUpload.addEventListener("click",()=>{
+  if(!uploadedRows)return;window.testRows=chartDataFromRows(uploadedRows);renderHistory(window.testRows);renderWarnings(uploadedRows);setView("history");closeUpload();
 });
