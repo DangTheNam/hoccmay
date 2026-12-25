@@ -1,9 +1,10 @@
 const AQI_THRESHOLD = 100;
 const PROB_THRESHOLD = 0.5;
+const AQI_CATEGORY_THRESHOLDS = [50,100,150,200,300];
 const scenarios = [
-  { tot:100,bad:0,values:[["PM10","21.6 µg/m³"],["PM2.5","21.5 µg/m³"],["CO","835 µg/m³"],["NO2","15.4 µg/m³"],["SO2","23.1 µg/m³"],["Ozone","36 µg/m³"],["AQI","74"],["Giờ","8h"]] },
-  { tot:91.3,bad:8.7,values:[["PM10","37.1 µg/m³"],["PM2.5","36.1 µg/m³"],["CO","964 µg/m³"],["NO2","19.6 µg/m³"],["SO2","22.4 µg/m³"],["Ozone","84 µg/m³"],["AQI","102"],["Giờ","13h"]] },
-  { tot:0,bad:100,values:[["PM10","128.1 µg/m³"],["PM2.5","128.1 µg/m³"],["CO","1259 µg/m³"],["NO2","86.8 µg/m³"],["SO2","53.2 µg/m³"],["Ozone","30 µg/m³"],["AQI","204"],["Giờ","21h"]] }
+  { tot:100,bad:0,values:[["PM10","21.6 µg/m³"],["PM2.5","21.5 µg/m³"],["CO","835 µg/m³"],["NO₂","15.4 µg/m³"],["SO₂","23.1 µg/m³"],["O₃","36 µg/m³"],["AQI đầu vào","74"],["Giờ trong ngày","8h"],["Thứ trong tuần (0–6)","4"],["AQI trễ 1 giờ","75"],["AQI trễ 3 giờ","69"],["AQI trễ 24 giờ","107"]] },
+  { tot:91.3,bad:8.7,values:[["PM10","37.1 µg/m³"],["PM2.5","36.1 µg/m³"],["CO","964 µg/m³"],["NO₂","19.6 µg/m³"],["SO₂","22.4 µg/m³"],["O₃","84 µg/m³"],["AQI đầu vào","102"],["Giờ trong ngày","13h"],["Thứ trong tuần (0–6)","6"],["AQI trễ 1 giờ","108"],["AQI trễ 3 giờ","115"],["AQI trễ 24 giờ","109"]] },
+  { tot:0,bad:100,values:[["PM10","128.1 µg/m³"],["PM2.5","128.1 µg/m³"],["CO","1259 µg/m³"],["NO₂","86.8 µg/m³"],["SO₂","53.2 µg/m³"],["O₃","30 µg/m³"],["AQI đầu vào","204"],["Giờ trong ngày","21h"],["Thứ trong tuần (0–6)","6"],["AQI trễ 1 giờ","210"],["AQI trễ 3 giờ","182"],["AQI trễ 24 giờ","227"]] }
 ];
 
 const toTimestamp = time => new Date(String(time).replace(" ","T")).getTime();
@@ -17,21 +18,40 @@ const chartDataFromRows = rows => [...rows]
     const date=new Date(toTimestamp(getTimeValue(item))),dd=String(date.getDate()).padStart(2,"0"),mm=String(date.getMonth()+1).padStart(2,"0"),hh=String(date.getHours()).padStart(2,"0");
     return {...item,timestamp:date.getTime(),aqi:getAqiValue(item),labelDate:`${dd}/${mm}`,labelFull:`${dd}/${mm} ${hh}:00`};
   });
-function getAirQualityLabel(aqi){return Number(aqi)<=AQI_THRESHOLD?"Tot":"Xau";}
+function getAqiCategory(aqi){
+  const value=Math.round(Number(aqi));
+  if(!Number.isFinite(value)||value<0)return {label:"Không xác định",className:"unknown"};
+  if(value<=50)return {label:"Tốt",className:"good"};
+  if(value<=100)return {label:"Trung bình",className:"moderate"};
+  if(value<=150)return {label:"Kém",className:"poor"};
+  if(value<=200)return {label:"Xấu",className:"unhealthy"};
+  if(value<=300)return {label:"Rất xấu",className:"very-unhealthy"};
+  if(value<=500)return {label:"Nguy hại",className:"hazardous"};
+  return {label:"Vượt thang AQI",className:"unknown"};
+}
+function getModelClassFromAQI(aqi){return Number(aqi)>AQI_THRESHOLD?1:0;}
+function getModelClassText(label){return label===1?"Vượt ngưỡng (>100)":"Trong ngưỡng (≤100)";}
+function parseModelClass(value){
+  if(value===0||value===1)return value;
+  const normalized=String(value??"").trim().toLowerCase();
+  if(["xau","xấu","bad","vượt ngưỡng (>100)","1","true"].includes(normalized))return 1;
+  if(["tot","tốt","good","trong ngưỡng (≤100)","0","false"].includes(normalized))return 0;
+  return NaN;
+}
 function getPredictedLabel(probBad){return Number(probBad)>=PROB_THRESHOLD?1:0;}
 function formatPredictionInfo(actualLabel,predLabel,probBad){
   const boundedProbBad=Math.min(1,Math.max(0,Number(probBad))),probGood=1-boundedProbBad,confidence=predLabel===1?boundedProbBad:probGood;
   let errorType="Dự đoán đúng";
   if(actualLabel===0&&predLabel===1)errorType="Cảnh báo giả";
   if(actualLabel===1&&predLabel===0)errorType="Bỏ sót cảnh báo";
-  return {actualText:actualLabel===1?"Xấu":"Tốt",predText:predLabel===1?"Xấu":"Tốt",errorType,confidenceText:`${(confidence*100).toFixed(1)}%`,probBadText:`${(boundedProbBad*100).toFixed(1)}%`,probGoodText:`${(probGood*100).toFixed(1)}%`};
+  return {actualText:getModelClassText(actualLabel),predText:getModelClassText(predLabel),actualClass:actualLabel===1?"above":"within",predClass:predLabel===1?"above":"within",errorType,confidenceText:`${(confidence*100).toFixed(1)}%`,probBadText:`${(boundedProbBad*100).toFixed(1)}%`,probGoodText:`${(probGood*100).toFixed(1)}%`};
 }
 function getPredictionInfo(row){
-  const aqi=getAqiValue(row),actual=Number.isFinite(aqi)?getAirQualityLabel(aqi):row.Thuc_Te;
-  const probabilityPct=toFiniteNumber(row.Xac_Suat_Xau_Pct);
-  const probBad=Number.isFinite(probabilityPct)?probabilityPct/100:(row.Du_Bao==="Xau"?1:0);
-  const pred=Number.isFinite(probabilityPct)?getPredictedLabel(probBad):(row.Du_Bao==="Xau"?1:0);
-  return formatPredictionInfo(actual==="Xau"?1:0,pred,probBad);
+  const aqi=getAqiValue(row),recordedActual=parseModelClass(row.Thuc_Te),actual=Number.isFinite(recordedActual)?recordedActual:(Number.isFinite(aqi)?getModelClassFromAQI(aqi):0);
+  const probabilityPct=toFiniteNumber(row.Xac_Suat_Xau_Pct),recordedPrediction=parseModelClass(row.Du_Bao);
+  const probBad=Number.isFinite(probabilityPct)?probabilityPct/100:(recordedPrediction===1?1:0);
+  const pred=Number.isFinite(probabilityPct)?getPredictedLabel(probBad):(Number.isFinite(recordedPrediction)?recordedPrediction:0);
+  return formatPredictionInfo(actual,pred,probBad);
 }
 
 function setView(view){
@@ -51,32 +71,32 @@ function drawTrendChart(){
   const dpr=window.devicePixelRatio||1,rect=canvas.getBoundingClientRect();
   canvas.width=Math.round(rect.width*dpr);canvas.height=Math.round(rect.height*dpr);
   const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
-  const w=rect.width,h=rect.height,pad={l:42,r:38,t:18,b:38},values=data.map(p=>p.aqi),probabilities=data.map(p=>toFiniteNumber(p.Xac_Suat_Xau_Pct)),hasProbabilities=probabilities.some(Number.isFinite),max=Math.max(220,Math.ceil(Math.max(...values)/20)*20),min=40;
+  const w=rect.width,h=rect.height,pad={l:42,r:46,t:18,b:38},values=data.map(p=>p.aqi),probabilities=data.map(p=>toFiniteNumber(p.Xac_Suat_Xau_Pct)),hasProbabilities=probabilities.some(Number.isFinite),max=500,min=0;
   ctx.clearRect(0,0,w,h);ctx.font="10px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";
-  for(let v=40;v<=200;v+=40){const y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#edf1f2";ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.fillStyle="#9aa5af";ctx.fillText(v,pad.l-8,y);}
+  for(let v=0;v<=500;v+=50){const y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#edf1f2";ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.fillStyle="#9aa5af";ctx.fillText(v,pad.l-8,y);}
+  for(const threshold of AQI_CATEGORY_THRESHOLDS){const y=pad.t+(max-threshold)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle=threshold===AQI_THRESHOLD?"#d57853":"#b8a29a";ctx.lineWidth=threshold===AQI_THRESHOLD?1.7:1.1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}ctx.setLineDash([]);
   if(hasProbabilities){ctx.textAlign="left";for(let v=0;v<=100;v+=20){const y=pad.t+(100-v)/100*(h-pad.t-pad.b);ctx.fillStyle="#9aa5af";ctx.fillText(`${v}%`, w-pad.r+7,y);}}
   ctx.textAlign="center";ctx.textBaseline="top";
   const labelIndexes=Array.from(new Set(Array.from({length:7},(_,i)=>Math.round(i*(data.length-1)/6))));
   labelIndexes.forEach(i=>{const x=pad.l+i/(data.length-1||1)*(w-pad.l-pad.r);ctx.fillStyle="#9aa5af";ctx.fillText(data[i].labelDate,x,h-pad.b+14);});
   ctx.strokeStyle="#8fa2c1";ctx.lineWidth=2;ctx.beginPath();
   values.forEach((v,i)=>{const x=pad.l+i/(values.length-1||1)*(w-pad.l-pad.r),y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
-  const y=pad.t+(max-AQI_THRESHOLD)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#ee9a74";ctx.lineWidth=1.5;ctx.setLineDash([5,5]);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.setLineDash([]);
   if(hasProbabilities){
-    ctx.strokeStyle="#ee9a74";ctx.lineWidth=2;ctx.beginPath();let drawing=false;
+    ctx.strokeStyle="#ee9a74";ctx.lineWidth=2;ctx.setLineDash([6,4]);ctx.beginPath();let drawing=false;
     probabilities.forEach((v,i)=>{
       if(!Number.isFinite(v)){drawing=false;return;}
       const x=pad.l+i/(probabilities.length-1||1)*(w-pad.l-pad.r),y=pad.t+(100-v)/100*(h-pad.t-pad.b);
       if(drawing)ctx.lineTo(x,y);else{ctx.moveTo(x,y);drawing=true;}
-    });ctx.stroke();
+    });ctx.stroke();ctx.setLineDash([]);
     const probabilityThresholdY=pad.t+(1-PROB_THRESHOLD)*(h-pad.t-pad.b);
     ctx.strokeStyle="#9b8db7";ctx.lineWidth=1.25;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(pad.l,probabilityThresholdY);ctx.lineTo(w-pad.r,probabilityThresholdY);ctx.stroke();ctx.setLineDash([]);
   }
 }
 
 function renderScenario(index){
-  const s=scenarios[index],status=Number(s.bad)/100>=PROB_THRESHOLD?"XAU":"TOT";
+  const s=scenarios[index],above=Number(s.bad)/100>=PROB_THRESHOLD;
   document.querySelectorAll(".scenario-tab").forEach((b,i)=>b.classList.toggle("active",i===index));
-  const el=document.getElementById("scenarioStatus");el.textContent=status==="TOT"?"TỐT":"XẤU";el.style.color=status==="TOT"?"#087c78":"#a64d47";
+  const el=document.getElementById("scenarioStatus");el.textContent=above?"Vượt ngưỡng (>100)":"Trong ngưỡng (≤100)";el.classList.toggle("exceed",above);el.classList.toggle("within",!above);
   document.getElementById("scenarioTot").textContent=`${s.tot}%`;document.getElementById("scenarioBad").textContent=`${s.bad}%`;
   document.getElementById("scenarioValues").innerHTML=s.values.map(v=>`<div><small>${v[0]}</small><strong>${v[1]}</strong></div>`).join("");
 }
@@ -93,11 +113,11 @@ function renderWarnings(rows){
 }
 function renderHistory(rows,filter="Tat ca"){
   const enriched=[...rows].sort((a,b)=>toTimestamp(getTimeValue(a))-toTimestamp(getTimeValue(b))).map(r=>{
-    const info=getPredictionInfo(r);
-    return {...r,Thuc_Te:info.actualText,Du_Bao:info.predText,Dung_Sai:info.actualText===info.predText?"Dung":"Sai",Do_Tu_Tin_Pct:info.confidenceText};
+    const info=getPredictionInfo(r),aqi=getAqiValue(r),category=getAqiCategory(aqi);
+    return {...r,aqiCategory:category,actualModelText:info.actualText,predictedModelText:info.predText,actualModelClass:info.actualClass,predictedModelClass:info.predClass,Dung_Sai:info.actualText===info.predText?"Dung":"Sai",Do_Tu_Tin_Pct:info.confidenceText};
   });
   const shown=filter==="Tat ca"?enriched:enriched.filter(r=>r.Dung_Sai===filter);
-  document.getElementById("historyBody").innerHTML=shown.map(r=>`<tr><td>${String(getTimeValue(r)).replace("T"," ")}</td><td><b>${r.AQI_Thuc_Te??r.computed_us_aqi??"-"}</b></td><td><span class="tag ${r.Thuc_Te==="Tốt"?"tot":"xau"}">${r.Thuc_Te}</span></td><td><span class="tag ${r.Du_Bao==="Tốt"?"tot":"xau"}">${r.Du_Bao}</span></td><td><span class="tag ${r.Dung_Sai==="Dung"?"ok":"err"}">${r.Dung_Sai==="Dung"?"Đúng":"Sai"}</span></td><td><b>${r.Do_Tu_Tin_Pct}</b></td></tr>`).join("");
+  document.getElementById("historyBody").innerHTML=shown.map(r=>`<tr><td>${String(getTimeValue(r)).replace("T"," ")}</td><td><b>${r.AQI_Thuc_Te??r.computed_us_aqi??"-"}</b></td><td><span class="tag category-tag aqi-category ${r.aqiCategory.className}">${r.aqiCategory.label}</span></td><td><span class="tag ${r.actualModelClass}">${r.actualModelText}</span></td><td><span class="tag ${r.predictedModelClass}">${r.predictedModelText}</span></td><td><span class="tag ${r.Dung_Sai==="Dung"?"ok":"err"}">${r.Dung_Sai==="Dung"?"Đúng":"Sai"}</span></td><td><b>${r.Do_Tu_Tin_Pct}</b></td></tr>`).join("");
 }
 document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));renderHistory(window.testRows||[],b.dataset.filter);}));
 
@@ -105,8 +125,8 @@ fetch("assets/test_results.json").then(r=>{if(!r.ok)throw new Error(`HTTP ${r.st
   window.testRows=chartDataFromRows(rows);renderWarnings(rows);renderHistory(window.testRows);requestAnimationFrame(drawTrendChart);
 }).catch(error=>{console.error("Khong tai duoc du lieu ket qua AQI:",error);renderWarnings([]);});
 
-const latestAqi=Number(document.querySelector(".gauge-value strong").textContent),badge=document.getElementById("currentAqiBadge");
-badge.textContent=getAirQualityLabel(latestAqi)==="Tot"?"Tốt":"Xấu";badge.classList.add(getAirQualityLabel(latestAqi)==="Tot"?"good":"bad");
+const latestAqi=Number(document.querySelector(".gauge-value strong").textContent),badge=document.getElementById("currentAqiBadge"),latestCategory=getAqiCategory(latestAqi);
+badge.textContent=latestCategory.label;badge.classList.remove("good","moderate","poor","unhealthy","very-unhealthy","hazardous","unknown");badge.classList.add(latestCategory.className);
 window.addEventListener("resize",()=>{if(document.getElementById("overview").classList.contains("active"))drawTrendChart();});
 renderScenario(0);requestAnimationFrame(drawTrendChart);
 
