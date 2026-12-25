@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirPulse - Du bao chat luong khong khi</title>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span>AirPulse</span>
+    </a>
+    <nav class="nav" aria-label="Dieu huong">
+      <button class="nav-item active" data-view="overview">
+        <span class="nav-icon">⌂</span><span>Tong quan</span>
+      </button>
+      <button class="nav-item" data-view="forecast">
+        <span class="nav-icon">◷</span><span>Du bao</span>
+      </button>
+      <button class="nav-item" data-view="analysis">
+        <span class="nav-icon">▥</span><span>Phan tich</span>
+      </button>
+      <button class="nav-item" data-view="history">
+        <span class="nav-icon">≡</span><span>Lich su du lieu</span>
+      </button>
+    </nav>
+    <div class="sidebar-footer">
+      <div class="status-dot"></div>
+      <div><strong>He thong hoat dong</strong><small>Cap nhat: 31/01/2026</small></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">HA NOI, VIET NAM</p>
+        <h1 id="pageTitle">Tong quan AQI</h1>
+      </div>
+      <div class="top-actions">
+        <button class="upload-btn" id="openUpload" type="button"><span>↑</span> Tai tep ket qua</button>
+        <button class="icon-btn" title="Thong bao">♧<span class="notice"></span></button>
+        <button class="avatar" title="Tai khoan">N</button>
+      </div>
+    </header>
+
+    <div class="upload-modal" id="uploadModal" aria-hidden="true">
+      <div class="upload-backdrop" data-close-upload></div>
+      <article class="upload-dialog" role="dialog" aria-modal="true" aria-labelledby="uploadTitle">
+        <div class="upload-head">
+          <div>
+            <p class="section-label">DU LIEU KET QUA</p>
+            <h2 id="uploadTitle">Tai tep du bao AQI</h2>
+          </div>
+          <button class="close-btn" type="button" data-close-upload aria-label="Dong">×</button>
+        </div>
+        <label class="dropzone" id="dropzone" for="fileInput">
+          <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden />
+          <div class="upload-icon">↑</div>
+          <strong id="dropTitle">Keo va tha tep vao day</strong>
+          <span id="dropHint">Hoac <u>chon tep tu may tinh</u></span>
+          <small>Ho tro .xlsx, .xls va .csv - toi da 20 MB</small>
+        </label>
+        <div class="upload-progress" id="uploadProgress" hidden>
+          <div class="file-row"><span class="file-icon">▧</span><div><strong id="fileName">tep.xlsx</strong><small id="fileSize">0 KB</small></div><span class="upload-check">✓</span></div>
+          <div class="progress-track"><span id="progressBar"></span></div>
+        </div>
+        <div class="upload-preview" id="uploadPreview" hidden>
+          <div class="preview-heading"><strong>Xem truoc du lieu</strong><span id="previewCount">0 dong</span></div>
+          <div class="preview-table-wrap"><table><thead id="previewHead"></thead><tbody id="previewBody"></tbody></table></div>
+        </div>
+        <div class="upload-actions">
+          <button class="secondary-btn" type="button" data-close-upload>Huy</button>
+          <button class="primary-btn" type="button" id="applyUpload" disabled>Ap dung du lieu</button>
+        </div>
+      </article>
+    </div>
+
+    <section class="view active" id="overview">
+      <div class="hero-grid">
+        <article class="card current-card">
+          <div class="card-heading">
+            <div>
+              <p class="section-label">MOI NHAT</p>
+              <h2>Chat luong khong khi</h2>
+            </div>
+            <span class="badge bad">Xau</span>
+          </div>
+          <div class="aqi-row">
+            <div class="gauge" aria-label="AQI 88">
+              <svg viewBox="0 0 180 100">
+                <path class="gauge-bg" d="M18 90 A72 72 0 0 1 162 90"/>
+                <path class="gauge-progress" d="M18 90 A72 72 0 0 1 162 90"/>
+              </svg>
+              <div class="gauge-value"><strong>88</strong><span>US AQI</span></div>
+            </div>
+            <div class="aqi-copy">
+              <p>Khuyen nghi</p>
+              <strong>Nguoi nhay cam nen han che ra ngoai lau.</strong>
+              <div class="pollutants">
+                <span><small>PM2.5</small><b>46.8</b></span>
+                <span><small>PM10</small><b>47.8</b></span>
+              </div>
+            </div>
+          </div>
+        </article>
+
+        <article class="card forecast-card">
+          <div class="card-heading">
+            <div><p class="section-label">DU BAO +1G</p><h2>Du doan tiem nang</h2></div>
+            <span class="live"><i></i> Model RF</span>
+          </div>
+          <div class="forecast-status">
+            <div class="status-orbit"><span>75%</span></div>
+            <div><small>XAC SUAT TONG QUAN</small><h3>Tot</h3><p>Khong khi co kha nang tot trong gio tiep theo.</p></div>
+          </div>
+          <div class="probability-bar"><span style="width:75%"></span><i style="left:75%"></i></div>
+          <div class="prob-labels"><span>Tot 75%</span><span>Xau 25%</span></div>
+        </article>
+      </div>
+
+      <article class="card chart-card">
+        <div class="card-heading">
+          <div><p class="section-label">25 - 31/01/2026</p><h2>Xuat du bao AQI</h2></div>
+          <div class="chart-legend"><span><i class="dot actual"></i>Thuc te</span><span><i class="dot forecast"></i>Du bao</span></div>
+        </div>
+        <canvas id="trendChart" height="290"></canvas>
+      </article>
+
+      <div class="bottom-grid">
+        <article class="card metric-card">
+          <div class="card-heading"><div><p class="section-label">HIEU SUAT TAP TEST</p><h2>Do danh gia</h2></div></div>
+          <div class="metric-ring"><div><strong>90.28%</strong><span>Accuracy</span></div></div>
+          <div class="metric-list">
+            <div><span>Precision</span><b>90.22%</b></div>
+            <div><span>Recall</span><b>94.32%</b></div>
+            <div><span>F1-score</span><b>92.22%</b></div>
+            <div><span>ROC-AUC</span><b>96.47%</b></div>
+          </div>
+        </article>
+        <article class="card warning-card">
+          <div class="card-heading"><div><p class="section-label">DAY DU BAO GAN NHAT</p><h2>Ghi chu sai lech</h2></div><button class="text-btn" data-view-target="history">Xem tat ca</button></div>
+          <div id="warningList" class="warning-list"></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="forecast">
+      <div class="forecast-layout">
+        <article class="card scenario-card">
+          <div class="card-heading"><div><p class="section-label">MO PHONG</p><h2>Kich ban du bao</h2></div></div>
+          <div class="scenario-tabs" role="tablist">
+            <button class="scenario-tab active" data-scenario="0"><span class="scenario-dot clean"></span>Sach</button>
+            <button class="scenario-tab" data-scenario="1"><span class="scenario-dot moderate"></span>Can nguong</button>
+            <button class="scenario-tab" data-scenario="2"><span class="scenario-dot polluted"></span>O nhiem</button>
+          </div>
+          <div class="scenario-result">
+            <div class="big-status" id="scenarioStatus">TOT</div>
+            <div class="scenario-probs"><div><span>Tot</span><strong id="scenarioTot">100%</strong></div><div><span>Xau</span><strong id="scenarioBad">0%</strong></div></div>
+          </div>
+          <div class="scenario-values" id="scenarioValues"></div>
+        </article>
+        <article class="card model-card">
+          <div class="card-heading"><div><p class="section-label">MO HINH AI</p><h2>Random Forest (Tuned)</h2></div></div>
+          <div class="model-summary">
+            <div><small>N_ESTIMATORS</small><strong>150</strong></div>
+            <div><small>MAX_DEPTH</small><strong>15</strong></div>
+            <div><small>MIN_LEAF</small><strong>1</strong></div>
+          </div>
+          <h3 class="subhead">So sanh mo hinh</h3>
+          <div class="model-table">
+            <div class="model-row head"><span>Mo hinh</span><span>F1</span><span>AUC</span></div>
+            <div class="model-row"><span>Random Forest</span><b>92.22</b><b>96.47</b></div>
+            <div class="model-row"><span>Gradient Boosting</span><b>90.91</b><b>95.50</b></div>
+            <div class="model-row"><span>Logistic Regression</span><b>89.77</b><b>96.49</b></div>
+            <div class="model-row"><span>HistGradientBoosting</span><b>89.62</b><b>94.58</b></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="view" id="analysis">
+      <div class="analysis-grid">
+        <article class="card"><div class="card-heading"><div><p class="section-label">IMPORTANCE</p><h2>Dac trung quan trong</h2></div></div><img src="assets/6_feature_importance.png" alt="Bieu do dac trung quan trong"></article>
+        <article class="card"><div class="card-heading"><div><p class="section-label">EVALUATION</p><h2>Ma tran nham lan & ROC</h2></div></div><img src="assets/5_confusion_roc.png" alt="Ma tran nham lan va duong cong ROC"></article>
+        <article class="card wide"><div class="card-heading"><div><p class="section-label">EDA</p><h2>Phan bo nhan va AQI</h2></div></div><img src="assets/1_eda_labels_aqi.png" alt="Phan bo nhan AQI"></article>
+      </div>
+    </section>
+
+    <section class="view" id="history">
+      <article class="card history-card">
+        <div class="card-heading">
+          <div><p class="section-label">144 MAU DU BAO</p><h2>Chi tiet ket qua tap test</h2></div>
+          <div class="filters">
+            <button class="filter active" data-filter="Tat ca">Tat ca</button>
+            <button class="filter" data-filter="Dung">Dung</button>
+            <button class="filter" data-filter="Sai">Sai</button>
+          </div>
+        </div>
+        <div class="table-wrap"><table><thead><tr><th>Thoi diem</th><th>AQI thuc te</th><th>Thuc te</th><th>Du bao</th><th>Ket qua</th><th>Do tin cay</th></tr></thead><tbody id="historyBody"></tbody></table></div>
+      </article>
+    </section>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>
