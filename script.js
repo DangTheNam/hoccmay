@@ -44,7 +44,7 @@ function formatPredictionInfo(actualLabel,predLabel,probBad){
   let errorType="Dự đoán đúng";
   if(actualLabel===0&&predLabel===1)errorType="Cảnh báo giả";
   if(actualLabel===1&&predLabel===0)errorType="Bỏ sót cảnh báo";
-  return {actualText:getModelClassText(actualLabel),predText:getModelClassText(predLabel),actualClass:actualLabel===1?"above":"within",predClass:predLabel===1?"above":"within",errorType,confidenceText:`${(confidence*100).toFixed(1)}%`,probBadText:`${(boundedProbBad*100).toFixed(1)}%`,probGoodText:`${(probGood*100).toFixed(1)}%`};
+  return {actualText:getModelClassText(actualLabel),predText:getModelClassText(predLabel),predLabel,actualClass:actualLabel===1?"above":"within",predClass:predLabel===1?"above":"within",errorType,confidenceText:`${(confidence*100).toFixed(1)}%`,probBadText:`${(boundedProbBad*100).toFixed(1)}%`,probGoodText:`${(probGood*100).toFixed(1)}%`};
 }
 function getPredictionInfo(row){
   const aqi=getAqiValue(row),recordedActual=parseModelClass(row.Thuc_Te),actual=Number.isFinite(recordedActual)?recordedActual:(Number.isFinite(aqi)?getModelClassFromAQI(aqi):0);
@@ -125,7 +125,19 @@ function renderWarnings(rows){
     {Thoi_diem:"2026-01-29 19:00",AQI_Thuc_Te:96,Du_Bao:"Xau",Xac_Suat_Xau_Pct:98},
     {Thoi_diem:"2026-01-28 11:00",AQI_Thuc_Te:103,Du_Bao:"Tot",Xac_Suat_Xau_Pct:3.3}
   ];
-  document.getElementById("warningList").innerHTML=errors.map(r=>{const info=getPredictionInfo(r),miss=info.errorType==="Bỏ sót cảnh báo";return `<div class="warning-item ${miss?"miss-item":"bad-item"}"><small>${String(getTimeValue(r)).replace("T"," ")}</small><strong>AQI ${r.AQI_Thuc_Te}</strong><span>${info.errorType} · ${info.confidenceText}</span></div>`;}).join("");
+  document.getElementById("warningList").innerHTML=errors.map(r=>{
+    const info=getPredictionInfo(r),miss=info.errorType==="Bỏ sót cảnh báo";
+    const actual=getAqiValue(r),predictedText=info.predLabel===1?">100":"≤100";
+    return `<div class="warning-item ${miss?"miss-item":"bad-item"}">
+      <small>Thời điểm dự báo: ${String(getTimeValue(r)).replace("T"," ").replace(/:\d{2}:?\d{0,2}$/,"")}</small>
+      <div class="warning-values">
+        <div><span>AQI thực tế</span><strong>${Number.isFinite(actual)?actual:"-"}</strong></div>
+        <div><span>AQI dự báo</span><strong>${predictedText}</strong></div>
+        <div><span>Sai lệch AQI</span><strong>Không khả dụng</strong></div>
+      </div>
+      <span>${info.errorType} · ${info.confidenceText}</span>
+    </div>`;
+  }).join("");
 }
 function renderHistory(rows,filter="Tat ca"){
   const enriched=[...rows].sort((a,b)=>toTimestamp(getTimeValue(a))-toTimestamp(getTimeValue(b))).map(r=>{
