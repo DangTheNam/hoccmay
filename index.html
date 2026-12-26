@@ -50,18 +50,31 @@
             <div class="aqi-copy"><p>Khuyến nghị</p><strong id="currentAqiAdvice">AQI 88 ở mức Trung bình; nhóm nhạy cảm nên cân nhắc hạn chế hoạt động kéo dài ngoài trời.</strong><div class="pollutants"><span><small>PM2.5</small><b>46.8 <em>µg/m³</em></b></span><span><small>PM10</small><b>47.8 <em>µg/m³</em></b></span></div><p class="aqi-note"><strong>Lưu ý về kỳ trung bình:</strong> PM2.5 46.8 µg/m³ là giá trị theo giờ/thống kê mẫu, còn US AQI thường dùng PM2.5 trung bình 24 giờ hoặc NowCast. Nếu coi 46.8 là nồng độ 24 giờ và áp EPA 2024 trực tiếp, AQI xấp xỉ 129. Vì vậy hai số này không nhất thiết cùng thời điểm/kỳ trung bình và không nên đối chiếu trực tiếp.</p></div></div>
         </article>
         <article class="card forecast-card">
-          <div class="card-heading"><div><p class="section-label">DỰ BÁO MÔ PHỎNG +1 GIỜ</p><h2>Phân loại nhị phân</h2></div><span class="live"><i></i> Random Forest Classifier</span></div>
-          <div class="forecast-status"><div class="status-orbit"><span id="overviewForecastPercent">91.3%</span></div><div><small>KỊCH BẢN CẬN NGƯỠNG</small><h3 id="overviewForecastClass">Trong ngưỡng (≤100)</h3><p>Xác suất phân loại cho AQI giờ kế tiếp; đây là mô phỏng, không phải đo hiện tại.</p></div></div>
+          <div class="card-heading"><div><p class="section-label">DỰ BÁO MÔ HÌNH +1 GIỜ</p><h2>Phân loại nhị phân</h2></div><span class="live"><i></i> Random Forest Classifier</span></div>
+          <div class="forecast-status"><div class="status-orbit"><span id="overviewForecastPercent">91.3%</span></div><div><small id="overviewForecastTime">Dự báo cho 11:00 ngày 26/01/2026</small><h3 id="overviewForecastClass">Trong ngưỡng (≤100)</h3><p>Xác suất dưới đây là kết quả mô hình, không phải số đo thực tế của AQI.</p></div></div>
           <div class="probability-bar"><span id="overviewProbabilityBar" style="width:91.3%"></span><i style="left:91.3%"></i></div><div class="prob-labels"><span id="overviewWithinProbability">Trong ngưỡng: 91.3%</span><span id="overviewAboveProbability">Vượt ngưỡng: 8.7%</span></div>
         </article>
       </div>
-      <article class="card category-scale"><div class="category-scale-heading"><strong>Thang phân loại AQI tham chiếu</strong><span>Áp dụng riêng cho chỉ số AQI; không phải nhãn nhị phân của mô hình</span></div><div class="category-items"><span class="cat-good"><b>0–50</b>Tốt</span><span class="cat-moderate"><b>51–100</b>Trung bình</span><span class="cat-poor"><b>101–150</b>Kém</span><span class="cat-unhealthy"><b>151–200</b>Xấu</span><span class="cat-very-unhealthy"><b>201–300</b>Rất xấu</span><span class="cat-hazardous"><b>301–500</b>Nguy hại</span></div></article>
+      <article class="card category-scale">
+        <div class="category-scale-heading">
+          <strong>Thang phân loại AQI tham chiếu</strong>
+          <span>Áp dụng riêng cho chỉ số AQI; không phải nhãn nhị phân của mô hình</span>
+        </div>
+        <div class="category-table" role="table" aria-label="Bảng thang phân loại AQI">
+          <div class="category-row cat-good" role="row"><b role="cell">0–50</b><span role="cell">Tốt</span></div>
+          <div class="category-row cat-moderate" role="row"><b role="cell">51–100</b><span role="cell">Trung bình</span></div>
+          <div class="category-row cat-poor" role="row"><b role="cell">101–150</b><span role="cell">Kém</span></div>
+          <div class="category-row cat-unhealthy" role="row"><b role="cell">151–200</b><span role="cell">Xấu</span></div>
+          <div class="category-row cat-very-unhealthy" role="row"><b role="cell">201–300</b><span role="cell">Rất xấu</span></div>
+          <div class="category-row cat-hazardous" role="row"><b role="cell">301–500</b><span role="cell">Nguy hại</span></div>
+        </div>
+      </article>
       <article class="card chart-card">
         <div class="card-heading">
           <div>
             <p class="section-label" id="chartDateRange">DỮ LIỆU TẬP KIỂM TRA</p>
             <h2>AQI thực tế và xác suất dự báo (+1 giờ)</h2>
-            <p class="chart-axis-note"><strong>Trục trái:</strong> AQI thực tế (0–500). <strong>Trục phải:</strong> xác suất mô hình (+1 giờ, 0–100%).</p>
+            <p class="chart-axis-note"><strong>Trục X:</strong> thời gian theo giờ. <strong>Trục trái:</strong> AQI thực tế (0–500). <strong>Trục phải:</strong> xác suất dự báo vượt ngưỡng 100 (+1 giờ, 0–100%).</p>
           </div>
           <div class="chart-legend">
             <span><i class="dot actual"></i><strong>Dữ liệu thực tế:</strong> đường xanh lam AQI</span>
@@ -70,7 +83,11 @@
             <span><i class="dot prob-threshold"></i>Ngưỡng xác suất 50%</span>
           </div>
         </div>
-        <canvas id="trendChart" height="290"></canvas>
+        <div class="chart-wrap">
+          <canvas id="trendChart" height="290"></canvas>
+          <div class="chart-hover-line" id="chartHoverLine" hidden></div>
+          <div class="chart-tooltip" id="chartTooltip" role="tooltip" hidden></div>
+        </div>
       </article>
       <div class="bottom-grid">
         <article class="card metric-card"><div class="card-heading"><div><p class="section-label">HIỆU SUẤT TẬP KIỂM TRA</p><h2>Chỉ số đánh giá</h2></div></div><div class="metric-ring"><div><strong>90.28%</strong><span>Độ chính xác</span></div></div><div class="metric-list"><div><span>Precision</span><b>90.22%</b></div><div><span>Recall</span><b>94.32%</b></div><div><span>F1-score</span><b>92.22%</b></div><div><span>ROC-AUC</span><b>96.47%</b></div></div></article>

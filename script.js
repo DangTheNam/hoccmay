@@ -16,7 +16,8 @@ const chartDataFromRows = rows => [...rows]
   .sort((a,b) => toTimestamp(getTimeValue(a))-toTimestamp(getTimeValue(b)))
   .map(item => {
     const date=new Date(toTimestamp(getTimeValue(item))),dd=String(date.getDate()).padStart(2,"0"),mm=String(date.getMonth()+1).padStart(2,"0"),hh=String(date.getHours()).padStart(2,"0");
-    return {...item,timestamp:date.getTime(),aqi:getAqiValue(item),labelDate:`${dd}/${mm}`,labelFull:`${dd}/${mm} ${hh}:00`};
+    const targetDate=new Date(date.getTime()+60*60*1000),targetDd=String(targetDate.getDate()).padStart(2,"0"),targetMm=String(targetDate.getMonth()+1).padStart(2,"0"),targetHh=String(targetDate.getHours()).padStart(2,"0"),targetYear=targetDate.getFullYear();
+    return {...item,timestamp:date.getTime(),aqi:getAqiValue(item),labelDate:`${dd}/${mm}`,labelHour:`${hh}h`,labelFull:`${dd}/${mm}/${date.getFullYear()} ${hh}:00`,forecastFull:`${dd}/${mm}/${date.getFullYear()} ${hh}:00`,targetFull:`${targetDd}/${targetMm}/${targetYear} ${targetHh}:00`};
   });
 function getAqiCategory(aqi){
   const value=Math.round(Number(aqi));
@@ -93,8 +94,18 @@ function drawTrendChart(){
   for(const threshold of AQI_CATEGORY_THRESHOLDS){const y=pad.t+(max-threshold)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle=threshold===AQI_THRESHOLD?"#d57853":"#b8a29a";ctx.lineWidth=threshold===AQI_THRESHOLD?1.7:1.1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}ctx.setLineDash([]);
   if(hasProbabilities){ctx.textAlign="left";for(let v=0;v<=100;v+=20){const y=pad.t+(100-v)/100*(h-pad.t-pad.b);ctx.fillStyle="#9aa5af";ctx.fillText(`${v}%`, w-pad.r+7,y);}}
   ctx.textAlign="center";ctx.textBaseline="top";
-  const labelIndexes=Array.from(new Set(Array.from({length:7},(_,i)=>Math.round(i*(data.length-1)/6))));
-  labelIndexes.forEach(i=>{const x=pad.l+i/(data.length-1||1)*(w-pad.l-pad.r);ctx.fillStyle="#9aa5af";ctx.fillText(data[i].labelDate,x,h-pad.b+14);});
+  const labelIndexes=data.map((row,i)=>({row,i}))
+    .filter(({row})=>row.timestamp&&new Date(row.timestamp).getHours()%6===0)
+    .map(({i})=>i);
+  if(!labelIndexes.includes(0))labelIndexes.unshift(0);
+  if(!labelIndexes.includes(data.length-1))labelIndexes.push(data.length-1);
+  labelIndexes.forEach(i=>{
+    const x=pad.l+i/(data.length-1||1)*(w-pad.l-pad.r);
+    ctx.fillStyle="#9aa5af";
+    ctx.font="8.5px Segoe UI";
+    ctx.fillText(data[i].labelDate,x,h-pad.b+10);
+    ctx.fillText(`${data[i].labelHour}`,x,h-pad.b+21);
+  });
   ctx.strokeStyle="#8fa2c1";ctx.lineWidth=2;ctx.beginPath();
   values.forEach((v,i)=>{const x=pad.l+i/(values.length-1||1)*(w-pad.l-pad.r),y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();
   if(hasProbabilities){
@@ -107,6 +118,42 @@ function drawTrendChart(){
     const probabilityThresholdY=pad.t+(1-PROB_THRESHOLD)*(h-pad.t-pad.b);
     ctx.strokeStyle="#9b8db7";ctx.lineWidth=1.25;ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(pad.l,probabilityThresholdY);ctx.lineTo(w-pad.r,probabilityThresholdY);ctx.stroke();ctx.setLineDash([]);
   }
+}
+
+function setupChartTooltip(){
+  const canvas=document.getElementById("trendChart"),tooltip=document.getElementById("chartTooltip"),hoverLine=document.getElementById("chartHoverLine");
+  if(!canvas||!tooltip||!hoverLine||canvas.dataset.tooltipReady==="true")return;
+  canvas.dataset.tooltipReady="true";
+  canvas.addEventListener("mousemove",event=>{
+    const data=chartDataFromRows(window.testRows||[]);
+    if(!data.length)return;
+    const rect=canvas.getBoundingClientRect(),mouseX=event.clientX-rect.left;
+    const pad={l:42,r:46,t:18,b:38};
+    if(mouseX<pad.l||mouseX>rect.width-pad.r){
+      tooltip.hidden=true;
+      hoverLine.hidden=true;
+      return;
+    }
+    const ratio=(mouseX-pad.l)/(rect.width-pad.l-pad.r);
+    const index=Math.round(Math.max(0,Math.min(1,ratio))*(data.length-1));
+    const row=data[index];
+    const probability=toFiniteNumber(row.Xac_Suat_Xau_Pct);
+    const probabilityText=Number.isFinite(probability)?`${probability.toFixed(1)}%`:"Không có";
+    const pointX=pad.l+index/(data.length-1||1)*(rect.width-pad.l-pad.r);
+    hoverLine.hidden=false;
+    hoverLine.style.left=`${pointX}px`;
+    tooltip.innerHTML=`<strong>Thời điểm dự báo: ${row.forecastFull}</strong><span><i>Mốc mục tiêu (+1h)</i><b>${row.targetFull}</b></span><span><i>AQI thực tế</i><b>${row.aqi}</b></span><span><i>Xác suất mô hình P(AQI &gt; 100)</i><b>${probabilityText}</b></span>`;
+    tooltip.hidden=false;
+    const tooltipWidth=tooltip.offsetWidth,tooltipHeight=tooltip.offsetHeight;
+    const mouseY=event.clientY-rect.top;
+    let left=mouseX+12;
+    if(left+tooltipWidth>rect.width)left=mouseX-tooltipWidth-12;
+    let top=mouseY-tooltipHeight-12;
+    if(top<0)top=mouseY+12;
+    tooltip.style.left=`${Math.max(6,Math.min(left,rect.width-tooltipWidth-6))}px`;
+    tooltip.style.top=`${Math.max(6,Math.min(top,rect.height-tooltipHeight-6))}px`;
+  });
+  canvas.addEventListener("mouseleave",()=>{tooltip.hidden=true;hoverLine.hidden=true;});
 }
 
 function renderScenario(index){
@@ -149,14 +196,41 @@ function renderHistory(rows,filter="Tat ca"){
 }
 document.querySelectorAll(".filter").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".filter").forEach(x=>x.classList.toggle("active",x===b));renderHistory(window.testRows||[],b.dataset.filter);}));
 
+function validateHourlyForecastAlignment(rows){
+  const chartRows=chartDataFromRows(rows);
+  const irregular=chartRows.filter((row,i)=>i>0&&row.timestamp-chartRows[i-1].timestamp!==60*60*1000);
+  const missingProbability=chartRows.filter(row=>!Number.isFinite(toFiniteNumber(row.Xac_Suat_Xau_Pct)));
+  if(irregular.length)console.warn("Biểu đồ có khoảng cách không bằng 1 giờ:",irregular.map(row=>row.labelFull));
+  if(missingProbability.length)console.warn("Thiếu xác suất dự báo tại các mốc:",missingProbability.map(row=>row.labelFull));
+  return {hourly:irregular.length===0,probabilityMapped:missingProbability.length===0};
+}
+
+function renderOverviewForecast(rows){
+  const chartRows=chartDataFromRows(rows);
+  if(!chartRows.length)return;
+  const row=chartRows[chartRows.length-1];
+  const bad=toFiniteNumber(row.Xac_Suat_Xau_Pct);
+  if(!Number.isFinite(bad))return;
+  const good=100-bad;
+  const above=bad>=PROB_THRESHOLD*100;
+  document.getElementById("overviewForecastTime").textContent=`Dự báo cho ${row.targetFull}`;
+  document.getElementById("overviewForecastPercent").textContent=`${(above?bad:good).toFixed(1)}%`;
+  document.getElementById("overviewForecastClass").textContent=above?"Vượt ngưỡng (>100)":"Trong ngưỡng (≤100)";
+  document.getElementById("overviewProbabilityBar").style.width=`${good}%`;
+  document.getElementById("overviewProbabilityBar").parentElement.querySelector("i").style.left=`${good}%`;
+  document.getElementById("overviewWithinProbability").textContent=`Trong ngưỡng: ${good.toFixed(1)}%`;
+  document.getElementById("overviewAboveProbability").textContent=`Vượt ngưỡng: ${bad.toFixed(1)}%`;
+}
+
 fetch("assets/test_results.json").then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json();}).then(rows=>{
-  window.testRows=chartDataFromRows(rows);renderWarnings(rows);renderHistory(window.testRows);requestAnimationFrame(drawTrendChart);
+  window.testRows=chartDataFromRows(rows);validateHourlyForecastAlignment(rows);renderOverviewForecast(rows);renderWarnings(rows);renderHistory(window.testRows);requestAnimationFrame(drawTrendChart);
 }).catch(error=>{console.error("Khong tai duoc du lieu ket qua AQI:",error);renderWarnings([]);});
 
 const latestAqi=Number(document.querySelector(".gauge-value strong").textContent),badge=document.getElementById("currentAqiBadge"),latestCategory=getAqiCategory(latestAqi);
 badge.textContent=latestCategory.label;badge.classList.remove("good","moderate","poor","unhealthy","very-unhealthy","hazardous","unknown");badge.classList.add(latestCategory.className);
 window.addEventListener("resize",()=>{if(document.getElementById("overview").classList.contains("active"))drawTrendChart();});
 renderScenario(0);requestAnimationFrame(drawTrendChart);
+setupChartTooltip();
 
 const uploadModal=document.getElementById("uploadModal"),fileInput=document.getElementById("fileInput"),dropzone=document.getElementById("dropzone"),applyUpload=document.getElementById("applyUpload");
 let uploadedRows=null;
@@ -199,5 +273,5 @@ function renderUploadPreview(rows){
   document.getElementById("uploadPreview").hidden=false;
 }
 applyUpload.addEventListener("click",()=>{
-  if(!uploadedRows)return;window.testRows=chartDataFromRows(uploadedRows);renderHistory(window.testRows);renderWarnings(uploadedRows);setView("history");closeUpload();
+  if(!uploadedRows)return;validateHourlyForecastAlignment(uploadedRows);window.testRows=chartDataFromRows(uploadedRows);renderOverviewForecast(uploadedRows);renderHistory(window.testRows);renderWarnings(uploadedRows);setView("history");closeUpload();
 });
