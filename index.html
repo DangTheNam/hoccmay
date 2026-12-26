@@ -56,7 +56,22 @@
         </article>
       </div>
       <article class="card category-scale"><div class="category-scale-heading"><strong>Thang phân loại AQI tham chiếu</strong><span>Áp dụng riêng cho chỉ số AQI; không phải nhãn nhị phân của mô hình</span></div><div class="category-items"><span class="cat-good"><b>0–50</b>Tốt</span><span class="cat-moderate"><b>51–100</b>Trung bình</span><span class="cat-poor"><b>101–150</b>Kém</span><span class="cat-unhealthy"><b>151–200</b>Xấu</span><span class="cat-very-unhealthy"><b>201–300</b>Rất xấu</span><span class="cat-hazardous"><b>301–500</b>Nguy hại</span></div></article>
-      <article class="card chart-card"><div class="card-heading"><div><p class="section-label" id="chartDateRange">DỮ LIỆU TẬP KIỂM TRA</p><h2>AQI thực tế &amp; xác suất dự báo (+1 giờ)</h2><p class="chart-axis-note">Trục trái: AQI (0–500). Trục phải: xác suất mô hình dự báo vượt 100 (0–100%). Đường cam là xác suất phân loại, không phải AQI dự báo.</p></div><div class="chart-legend"><span><i class="dot actual"></i>AQI thực tế</span><span><i class="dot forecast"></i>P(AQI &gt; 100), dự báo +1h</span><span><i class="dot threshold"></i>Ngưỡng AQI: 50/100/150/200/300</span><span><i class="dot prob-threshold"></i>Ngưỡng xác suất 50%</span></div></div><canvas id="trendChart" height="290"></canvas></article>
+      <article class="card chart-card">
+        <div class="card-heading">
+          <div>
+            <p class="section-label" id="chartDateRange">DỮ LIỆU TẬP KIỂM TRA</p>
+            <h2>AQI thực tế và xác suất dự báo (+1 giờ)</h2>
+            <p class="chart-axis-note"><strong>Trục trái:</strong> AQI thực tế (0–500). <strong>Trục phải:</strong> xác suất mô hình (+1 giờ, 0–100%).</p>
+          </div>
+          <div class="chart-legend">
+            <span><i class="dot actual"></i><strong>Dữ liệu thực tế:</strong> đường xanh lam AQI</span>
+            <span><i class="dot forecast"></i><strong>Xác suất mô hình:</strong> đường cam đứt đoạn P(AQI &gt; 100) (+1 giờ)</span>
+            <span><i class="dot threshold"></i>Ngưỡng AQI: 50/100/150/200/300</span>
+            <span><i class="dot prob-threshold"></i>Ngưỡng xác suất 50%</span>
+          </div>
+        </div>
+        <canvas id="trendChart" height="290"></canvas>
+      </article>
       <div class="bottom-grid">
         <article class="card metric-card"><div class="card-heading"><div><p class="section-label">HIỆU SUẤT TẬP KIỂM TRA</p><h2>Chỉ số đánh giá</h2></div></div><div class="metric-ring"><div><strong>90.28%</strong><span>Độ chính xác</span></div></div><div class="metric-list"><div><span>Precision</span><b>90.22%</b></div><div><span>Recall</span><b>94.32%</b></div><div><span>F1-score</span><b>92.22%</b></div><div><span>ROC-AUC</span><b>96.47%</b></div></div></article>
         <article class="card warning-card"><div class="card-heading"><div><p class="section-label">DỰ BÁO SAI GẦN ĐÂY</p><h2>Các dự báo sai</h2></div><button class="text-btn" data-view-target="history">Xem tất cả</button></div><div id="warningList" class="warning-list"></div></article>

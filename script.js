@@ -73,6 +73,22 @@ function drawTrendChart(){
   const ctx=canvas.getContext("2d");ctx.scale(dpr,dpr);
   const w=rect.width,h=rect.height,pad={l:42,r:46,t:18,b:38},values=data.map(p=>p.aqi),probabilities=data.map(p=>toFiniteNumber(p.Xac_Suat_Xau_Pct)),hasProbabilities=probabilities.some(Number.isFinite),max=500,min=0;
   ctx.clearRect(0,0,w,h);ctx.font="10px Segoe UI";ctx.textAlign="right";ctx.textBaseline="middle";
+  ctx.save();
+  ctx.fillStyle="#667885";
+  ctx.font="800 9px Segoe UI";
+  ctx.translate(11,(pad.t+h-pad.b)/2);
+  ctx.rotate(-Math.PI/2);
+  ctx.textAlign="center";
+  ctx.fillText("AQI thực tế",0,0);
+  ctx.restore();
+  ctx.save();
+  ctx.fillStyle="#667885";
+  ctx.font="800 9px Segoe UI";
+  ctx.translate(w-8,(pad.t+h-pad.b)/2);
+  ctx.rotate(Math.PI/2);
+  ctx.textAlign="center";
+  ctx.fillText("Xác suất (%)",0,0);
+  ctx.restore();
   for(let v=0;v<=500;v+=50){const y=pad.t+(max-v)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle="#edf1f2";ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.fillStyle="#9aa5af";ctx.fillText(v,pad.l-8,y);}
   for(const threshold of AQI_CATEGORY_THRESHOLDS){const y=pad.t+(max-threshold)/(max-min)*(h-pad.t-pad.b);ctx.strokeStyle=threshold===AQI_THRESHOLD?"#d57853":"#b8a29a";ctx.lineWidth=threshold===AQI_THRESHOLD?1.7:1.1;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();}ctx.setLineDash([]);
   if(hasProbabilities){ctx.textAlign="left";for(let v=0;v<=100;v+=20){const y=pad.t+(100-v)/100*(h-pad.t-pad.b);ctx.fillStyle="#9aa5af";ctx.fillText(`${v}%`, w-pad.r+7,y);}}
